@@ -9,5 +9,4 @@
 .metals/
 
 # gros fichiers (éviter de les stocker sur le repo)
-*.csv
-*.parquet
+data/*
