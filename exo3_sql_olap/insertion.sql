@@ -37,20 +37,9 @@ INSERT INTO dim_payment_type (payment_type_key, payment_type_name) VALUES
     (5, 'Unknown'),
     (6, 'Voided trip');
 
--- ---------- dim_location (zones TLC 1..265) ---------------------------
--- MODIFIER AVEC LE BON CHEMIN ABSOLU là où taxi_zone_lookup.csv se situe
-LOAD DATA LOCAL INFILE '/home/cytech/IdeaProjects/projet_big_data_cytech_26/data/taxi_zone_lookup.csv'
-INTO TABLE dim_location
-CHARACTER SET utf8mb4
-FIELDS TERMINATED BY ','
-OPTIONALLY ENCLOSED BY '"'
-LINES TERMINATED BY '\r\n'
-IGNORE 1 LINES -- sauter la première ligne du CSV (headers)
-(location_id, borough, zone_name, service_zone);
-
 -- ---------- dim_date --------------------------------------------------
 -- Alimentation : 2009-01-01 -> 2026-09-01
--- ~6500 jours = lignes
+-- 6453 jours = lignes
 SET SESSION cte_max_recursion_depth = 7000;
 
 INSERT INTO dim_date (

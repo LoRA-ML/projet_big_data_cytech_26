@@ -18,7 +18,7 @@ object Main extends App {
     .config("fs.s3a.connection.ssl.enable", "false")
     .config("fs.s3a.attempts.maximum", "1")
     .config("fs.s3a.connection.establish.timeout", "15000")
-    .config("fs.s3a.connection.timeout", "5000")
+    .config("fs.s3a.connection.timeout", "15000")
     .getOrCreate()
 
   spark.sparkContext.setLogLevel("WARN")

@@ -18,18 +18,30 @@ object ParquetToDB extends App {
     .config("fs.s3a.connection.ssl.enable", "false")
     .config("fs.s3a.attempts.maximum", "1")
     .config("fs.s3a.connection.establish.timeout", "15000")
-    .config("fs.s3a.connection.timeout", "5000")
+    .config("fs.s3a.connection.timeout", "15000")
     .getOrCreate()
 
   spark.sparkContext.setLogLevel("WARN")
 
-  private val dotenv = Dotenv.configure().ignoreIfMissing().load() // pour récupérer les variables d'auth d'un .env
-  private val dbUser = dotenv.get("DB_USER")
-  private val dbPassword = dotenv.get("DB_PASSWORD")
+  // pour récupérer les variables d'auth d'un .env
+  private val dotenv = Dotenv.configure()
+    .directory("../")
+    .filename(".env")
+    .ignoreIfMissing()
+    .load()
+  private val dbHost = dotenv.get("DB_HOST", "localhost")
+  private val dbPort = dotenv.get("DB_PORT", "3306")
+  private val dbDatabase = dotenv.get("DB_DATABASE", "nyc_taxi_dw")
+  private val dbUser = dotenv.get("DB_USER", "root")
+  private val dbPassword = dotenv.get("DB_PASSWORD", "")
 
   // Paramètres MySQL
-  private val jdbcUrl = "jdbc:mysql://localhost:3306/nyc_taxi_dw" +
-    "?rewriteBatchedStatements=true&connectionTimeZone=UTC&useSSL=false&allowPublicKeyRetrieval=true"
+  private val jdbcUrl =
+    s"jdbc:mysql://$dbHost:$dbPort/$dbDatabase" +
+      "?rewriteBatchedStatements=true" +
+      "&connectionTimeZone=UTC" +
+      "&useSSL=false" +
+      "&allowPublicKeyRetrieval=true"
 
   // récupérer le fichier parquet depuis le bucket RustFS via S3A
   private val cleanDf = spark.read.parquet("s3a://spark-projet/nyc_clean/")

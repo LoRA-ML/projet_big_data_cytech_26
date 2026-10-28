@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+
+# Création du schéma MySQL en appelant creation.sql et insertion.sql
+# Chargement de dim_location depuis data/taxi_zone_lookup.csv
+# Usage : ./init_db.sh
+# Configuration DB dans .env
+# Par défaut :
+# DB_HOST=localhost
+# DB_USER=root
+# DB_PASSWORD= (défaut vide)
+# DB_PORT=3306
+# DB_DATABASE=nyc_taxi_dw
+
+set -euo pipefail
+
+# ---------- Chemins ---------------------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd -P)"
+
+# Noms des deux scripts SQL (à adapter si besoin)
+SQL_CREATE="$SCRIPT_DIR/creation.sql"
+SQL_LOAD="$SCRIPT_DIR/load_dim_location.sql"   # contient la requête LOAD DATA avec $CSV_PATH
+SQL_INSERT="$SCRIPT_DIR/insertion.sql"
+
+# Chemin absolu du CSV (utilisé dans la requête LOAD DATA)
+CSV_PATH="$ROOT_DIR/data/taxi_zone_lookup.csv"
+
+# ---------- Options ---------------------------------------------------
+ASSUME_YES=0
+if [[ "${1:-}" == "-y" || "${1:-}" == "--yes" ]]; then
+    ASSUME_YES=1
+fi
+
+# ---------- Configuration MySQL (.env optionnel) ----------------------
+if [[ -f "$ROOT_DIR/.env" ]]; then
+    set -a
+    # shellcheck disable=SC1091
+    source "$ROOT_DIR/.env"
+    set +a
+fi
+
+DB_HOST="${DB_HOST:-localhost}"
+DB_PORT="${DB_PORT:-3306}"
+DB_USER="${DB_USER:-root}"
+DB_PASSWORD="${DB_PASSWORD:-}"
+DB_DATABASE="${DB_DATABASE:-nyc_taxi_dw}"
+
+# ---------- Vérifications préalables ----------------------------------
+die() { echo "ERREUR : $*" >&2; exit 1; }
+
+command -v mysql >/dev/null 2>&1 || die "le client 'mysql' est introuvable dans le PATH."
+[[ -f "$SQL_CREATE" ]] || die "script SQL introuvable : $SQL_CREATE"
+[[ -f "$SQL_LOAD"   ]] || die "script SQL introuvable : $SQL_LOAD"
+[[ -f "$SQL_INSERT"   ]] || die "script SQL introuvable : $SQL_INSERT"
+
+if [[ ! -f "$CSV_PATH" ]]; then
+    die "taxi_zone_lookup.csv est introuvable.
+       Emplacement attendu : $CSV_PATH
+       Téléchargez le fichier via : https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
+       Placez le fichier dans le répertoire 'data' à la racine du projet ($ROOT_DIR)."
+fi
+[[ -s "$CSV_PATH" ]] || die "le fichier CSV est vide : $CSV_PATH"
+[[ -r "$CSV_PATH" ]] || die "le fichier CSV n'est pas lisible : $CSV_PATH"
+
+# Le chemin est inséré entre apostrophes dans la requête SQL
+if [[ "$CSV_PATH" == *"'"* ]]; then
+    die "le chemin du CSV contient une apostrophe, ce qui casserait la requête SQL : $CSV_PATH"
+fi
+
+# Avertissements non bloquants
+if grep -q $'\r' "$CSV_PATH"; then
+    echo "AVERTISSEMENT : le CSV utilise des fins de ligne CLRF." >&2
+    echo "                Utilisez LINES TERMINATED BY '\r\n' dans $SQL_LOAD" >&2
+fi
+
+echo "Racine du projet : $ROOT_DIR"
+echo "CSV              : $CSV_PATH"
+echo "Base cible       : $DB_DATABASE sur $DB_HOST:$DB_PORT (utilisateur $DB_USER)"
+
+# creation.sql exécute DROP DATABASE
+if [[ $ASSUME_YES -ne 1 ]]; then
+    echo
+    echo "ATTENTION : $(basename "$SQL_CREATE") supprime et recrée la base '$DB_DATABASE'."
+    read -r -p "Continuer ? [o/N] " answer
+    [[ "$answer" =~ ^[oOyY]$ ]] || { echo "Abandon."; exit 0; }
+fi
+
+# ---------- Identifiants dans un fichier temporaire (hors ligne de commande)
+CNF_FILE="$(mktemp)"
+trap 'rm -f "$CNF_FILE"' EXIT
+chmod 600 "$CNF_FILE"
+
+pw="${DB_PASSWORD//\\/\\\\}"
+pw="${pw//\"/\\\"}"
+{
+    echo "[client]"
+    echo "host=$DB_HOST"
+    echo "port=$DB_PORT"
+    echo "user=$DB_USER"
+    echo "password=\"$pw\""
+    echo "local-infile=1"
+} > "$CNF_FILE"
+
+run_mysql() {
+    mysql --defaults-extra-file="$CNF_FILE" --local-infile=1 "$@"
+}
+
+# ---------- 1. Création du schéma -------------------------------------
+echo
+echo "[1/3] Exécution de $(basename "$SQL_CREATE")..."
+run_mysql < "$SQL_CREATE"
+
+# ---------- 2. Chargement de dim_location -----------------------------
+# On remplace $CSV_PATH / ${CSV_PATH} par le chemin absolu dans le script SQL,
+# puis on envoie le résultat à mysql (LOAD DATA n'accepte pas de variable).
+echo "[2/3] Exécution de $(basename "$SQL_LOAD") (CSV : $CSV_PATH)..."
+ESCAPED_PATH="$(printf '%s' "$CSV_PATH" | sed -e 's/[\\&|]/\\&/g')"
+
+sed -e "s|\${CSV_PATH}|$ESCAPED_PATH|g" \
+    -e "s|\$CSV_PATH|$ESCAPED_PATH|g" \
+    "$SQL_LOAD" | run_mysql "$DB_DATABASE"
+
+# ---------- 3. Insertion pour les autres tables -------------------------------------
+echo
+echo "[3/3] Exécution de $(basename "$SQL_INSERT")..."
+run_mysql < "$SQL_INSERT"
+
+# ---------- Contrôle --------------------------------------------------
+
+# Vérifie le nombre de lignes d'une table.
+# Paramètres :
+#   $1 : nom de la table
+#   $2 : nombre de lignes attendu
+verifier_nombre_lignes() {
+    local table="$1"
+    local attendu="$2"
+    local nb_lignes
+
+    nb_lignes="$(run_mysql -N -e "SELECT COUNT(*) FROM \`$table\`" "$DB_DATABASE")" || {
+        echo "ERREUR : impossible de compter les lignes de $table." >&2
+        return 1
+    }
+
+    echo
+    echo "OK : $table contient $nb_lignes ligne(s) (attendu : $attendu)."
+
+    if [[ "$nb_lignes" != "$attendu" ]]; then
+        echo "AVERTISSEMENT : le nombre d'entrées diffère de $attendu, vérifiez le CSV." >&2
+        return 1
+    fi
+
+    return 0
+}
+
+verifier_nombre_lignes "dim_location" 265
+verifier_nombre_lignes "dim_vendor" 4
+verifier_nombre_lignes "dim_ratecode" 7
+verifier_nombre_lignes "dim_payment_type" 7
+verifier_nombre_lignes "dim_payment_type" 7
+verifier_nombre_lignes "dim_time" 1440
+verifier_nombre_lignes "dim_date" 6453
