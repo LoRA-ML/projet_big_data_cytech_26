@@ -6,7 +6,7 @@ INTO TABLE dim_location
 CHARACTER SET utf8mb4
 FIELDS TERMINATED BY ','
 OPTIONALLY ENCLOSED BY '"'
-LINES TERMINATED BY '\n'
+LINES TERMINATED BY '\r\n'
 IGNORE 1 LINES -- sauter la première ligne du CSV (headers)
 (location_id, borough, zone_name, service_zone);
 

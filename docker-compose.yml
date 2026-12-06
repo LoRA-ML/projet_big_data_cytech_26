@@ -66,10 +66,37 @@ services:
     command: ["org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
     networks:
       - spark-net
-
+  mysql:
+    image: mysql:8.4
+    container_name: mysql
+    hostname: mysql
+    # Réglages de performance pour le chargement en masse (environnement de développement)
+    command:
+         - --innodb-buffer-pool-size=1G          # mémoire de travail InnoDB (128 Mo par défaut)
+         - --innodb-redo-log-capacity=1G         # journal plus grand : moins de vidages pendant les gros chargements
+         - --innodb-flush-log-at-trx-commit=2    # écriture du journal sur disque 1 fois/s au lieu de chaque commit
+         - --disable-log-bin                     # pas de binary log (inutile sans réplication)
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=rootpassword
+      - MYSQL_DATABASE=nyc_taxi_dw
+      - MYSQL_USER=spark
+      - MYSQL_PASSWORD=sparkpassword
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - spark-net
 networks:
   spark-net:
     driver: bridge
 
 volumes:
   rustfs-data:
+  mysql-data:

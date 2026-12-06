@@ -158,4 +158,4 @@ verifier_nombre_lignes "dim_ratecode" 7
 verifier_nombre_lignes "dim_payment_type" 7
 verifier_nombre_lignes "dim_payment_type" 7
 verifier_nombre_lignes "dim_time" 1440
-verifier_nombre_lignes "dim_date" 6453
+verifier_nombre_lignes "dim_date" 6939

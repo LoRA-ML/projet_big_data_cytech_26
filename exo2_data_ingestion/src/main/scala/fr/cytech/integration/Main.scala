@@ -45,6 +45,9 @@ object Main extends App {
 
   println("======== Rejets ===========")
   displayRejectedLines(rejectedUrl)
+  // Branche 2 dans le même job : le DataFrame validé est transmis en mémoire
+  println("======== Branche 2 : ingestion MySQL ===========")
+  ParquetToDB.writeToWarehouse(spark, cleanDf, fileYear, fileMonth)
 
   def readDfStats(df: DataFrame): Unit = {
     println(s"Lignes :${df.count()}")

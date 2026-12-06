@@ -98,20 +98,20 @@ CREATE TABLE fact_trip (
     -- Dimensions dégénérées
                            pickup_datetime        DATETIME          NOT NULL,  -- tpep_pickup_datetime
                            dropoff_datetime       DATETIME          NOT NULL,  -- tpep_dropoff_datetime
-                           store_and_fwd_flag     CHAR(1)           NOT NULL,
+                           store_and_fwd_flag     CHAR(1)           NULL,
 
     -- Mesures
-                           passenger_count        TINYINT UNSIGNED  NOT NULL,
+                           passenger_count        TINYINT UNSIGNED  NULL,
                            trip_distance          DECIMAL(10,2)     NOT NULL,  -- miles
                            fare_amount            DECIMAL(10,2)     NOT NULL,
                            extra                  DECIMAL(10,2)     NOT NULL,
-                           mta_tax                DECIMAL(10,2)     NULL,      -- pas de règle de qualité associée
+                           mta_tax                DECIMAL(10,2)     NOT NULL,
                            tip_amount             DECIMAL(10,2)     NOT NULL,
                            tolls_amount           DECIMAL(10,2)     NOT NULL,
                            improvement_surcharge  DECIMAL(10,2)     NOT NULL,
                            total_amount           DECIMAL(10,2)     NOT NULL,
-                           congestion_surcharge   DECIMAL(10,2)     NOT NULL,
-                           airport_fee            DECIMAL(10,2)     NOT NULL,
+                           congestion_surcharge   DECIMAL(10,2)     NULL,
+                           airport_fee            DECIMAL(10,2)     NULL,
                            cbd_congestion_fee     DECIMAL(10,2)     NOT NULL,
 
     -- Mesure dérivée
@@ -138,6 +138,7 @@ CREATE TABLE fact_trip (
                            CONSTRAINT ck_do_zone_valid      CHECK (dropoff_location_id BETWEEN 1 AND 265),
                            CONSTRAINT ck_fare_valid         CHECK (fare_amount >= 0),
                            CONSTRAINT ck_extra_valid        CHECK (extra >= 0),
+                           CONSTRAINT ck_mta_valid          CHECK (mta_tax >= 0),
                            CONSTRAINT ck_tip_valid          CHECK (tip_amount >= 0),
                            CONSTRAINT ck_tolls_valid        CHECK (tolls_amount >= 0),
                            CONSTRAINT ck_improvement_valid  CHECK (improvement_surcharge >= 0),

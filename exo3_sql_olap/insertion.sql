@@ -38,8 +38,9 @@ INSERT INTO dim_payment_type (payment_type_key, payment_type_name) VALUES
     (6, 'Voided trip');
 
 -- ---------- dim_date --------------------------------------------------
--- Alimentation : 2009-01-01 -> 2026-09-01
--- 6453 jours = lignes
+
+-- Alimentation : 2009-01-01 -> 2027-12-31
+-- 6939 jours = lignes (marge pour les courses à cheval sur deux mois et les mois à venir)
 SET SESSION cte_max_recursion_depth = 7000;
 
 INSERT INTO dim_date (
@@ -59,7 +60,7 @@ WITH RECURSIVE d (dt) AS (
     UNION ALL
     SELECT DATE_ADD(dt, INTERVAL 1 DAY)
     FROM d
-    WHERE dt < DATE('2026-09-01')
+    WHERE dt < DATE('2027-12-31')
 )
 SELECT
     CAST(DATE_FORMAT(dt, '%Y%m%d') AS UNSIGNED),
