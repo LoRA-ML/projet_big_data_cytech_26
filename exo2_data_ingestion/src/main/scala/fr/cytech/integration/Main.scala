@@ -23,15 +23,23 @@ object Main extends App {
 
   spark.sparkContext.setLogLevel("WARN")
 
+  // Mois traité : sert à construire les chemins et à contrôler la période des courses.
+  // (Noms fileYear/fileMonth pour ne pas masquer les fonctions Spark year() et month())
+  private val fileYear = 2026
+  private val fileMonth = 8
+
   // récupérer le fichier parquet depuis le bucket RustFS via S3A
-  private val rawDf = spark.read.parquet("s3a://spark-projet/nyc_raw/")
+  private val rawDf = spark.read.parquet(f"s3a://spark-projet/nyc_raw/yellow_tripdata_$fileYear%04d-$fileMonth%02d.parquet")
   println("======== Dataframe original ===========")
   readDfStats(rawDf)
 
-  private val cleanedUrl = "s3a://spark-projet/nyc_clean/"
-  private val rejectedUrl = "s3a://spark-projet/nyc_rejected/"
+  // Correction : un dossier par mois (format year=.../month=...) pour conserver l'historique.
+  // Lire ensuite nyc_clean/ entier ajoute automatiquement les colonnes year et month.
+  private val cleanedUrl = s"s3a://spark-projet/nyc_clean/year=$fileYear/month=$fileMonth/"
+  private val rejectedUrl = s"s3a://spark-projet/nyc_rejected/year=$fileYear/month=$fileMonth/"
 
-  val cleanDf = cleanData(rawDf, rejectedUrl, cleanedUrl)
+
+  val cleanDf = cleanData(rawDf, rejectedUrl, cleanedUrl,fileYear, fileMonth)
   println("======== Dataframe nettoyé ===========")
   readDfStats(cleanDf)
 
@@ -49,16 +57,16 @@ object Main extends App {
       max("passenger_count").as("max_passengers"),
 
       // Min et max de distance parcourue
-      min("trip_distance").as("trip_distance"),
-      max("trip_distance").as("trip_distance"),
+      min("trip_distance").as("min_trip_distance"),
+      max("trip_distance").as("max_trip_distance"),
 
       // Min et max pour les coûts
-      min("fare_amount").as("fare_amount"),
-      max("fare_amount").as("fare_amount"),
-      min("tip_amount").as("tip_amount"),
-      max("tip_amount").as("tip_amount"),
-      min("total_amount").as("total_amount"),
-      max("total_amount").as("total_amount"),
+      min("fare_amount").as("min_fare_amount"),
+      max("fare_amount").as("max_fare_amount"),
+      min("tip_amount").as("min_tip_amount"),
+      max("tip_amount").as("max_tip_amount"),
+      min("total_amount").as("min_total_amount"),
+      max("total_amount").as("max_total_amount"),
     ).show(truncate = false)
   }
 
@@ -66,20 +74,29 @@ object Main extends App {
    * Prend un DataFrame en entrée et renvoie ce DataFrame mais
    * contenant les données nettoyées selon le contrat NYC TLC.
    */
-  def cleanData(df: DataFrame, rejectedUrl: String, cleanedUrl: String): DataFrame = {
+  def cleanData(df: DataFrame, rejectedUrl: String, cleanedUrl: String, fileYear: Int, fileMonth: Int): DataFrame = {
 
     // Liste des règles de validation définies à partir du contrat NYC TLC.
     // Chaque élément est un tuple composé de :
     // - une String : le nom de la règle, utilisé pour identifier une erreur ;
     // - une Column : une condition Spark qui doit être vraie pour que
     //   la ligne soit considérée comme valide sur ce critère.
+
+    // champs facultatifs. Un NULL est toléré (donnée non renseignée, cas prévu
+    // par le contrat, ex. RatecodeID 99 = Null/unknown), mais une valeur renseignée
+    // doit respecter le contrat. Les champs obligatoires restent rejetés si NULL.
+    def optional(column: String, cond: Column): Column = col(column).isNull || cond
+
     val rules: Seq[(String, Column)] = Seq(
       "vendor_invalid" -> col("VendorID").isin(1, 2, 6, 7),
       "dates_invalid" -> (col("tpep_pickup_datetime") < col("tpep_dropoff_datetime")),
-      "passengers_invalid" -> (col("passenger_count") >= 0),
+      // Correction 1 : la course doit démarrer dans le mois du fichier
+      "period_invalid" -> (year(col("tpep_pickup_datetime")) === fileYear &&
+        month(col("tpep_pickup_datetime")) === fileMonth),
+      "passengers_invalid" -> optional("passenger_count", col("passenger_count") >= 0),
       "distance_invalid" -> (col("trip_distance") >= 0),
-      "ratecode_invalid" -> col("RatecodeID").isin(1, 2, 3, 4, 5, 6, 99),
-      "flag_invalid" -> col("store_and_fwd_flag").isin("Y", "N"),
+      "ratecode_invalid" -> optional("RatecodeID", col("RatecodeID").isin(1, 2, 3, 4, 5, 6, 99)),
+      "flag_invalid" -> optional("store_and_fwd_flag", col("store_and_fwd_flag").isin("Y", "N")),
       "pu_zone_invalid" -> col("PULocationID").between(1, 265),
       "do_zone_invalid" -> col("DOLocationID").between(1, 265),
       "payment_invalid" -> col("payment_type").isin(0, 1, 2, 3, 4, 5, 6),
@@ -90,8 +107,8 @@ object Main extends App {
       "tolls_invalid" -> (col("tolls_amount") >= 0),
       "improvement_invalid" -> (col("improvement_surcharge") >= 0),
       "total_invalid" -> (col("total_amount") >= 0),
-      "congestion_invalid" -> (col("congestion_surcharge") >= 0),
-      "airport_invalid" -> (col("airport_fee") >= 0),
+      "congestion_invalid" -> optional("congestion_surcharge", col("congestion_surcharge") >= 0),
+      "airport_invalid" -> optional("Airport_fee", col("Airport_fee") >= 0),
       "cbd_congestion_invalid" -> (col("cbd_congestion_fee") >= 0)
     )
 
@@ -145,7 +162,7 @@ object Main extends App {
   /**
    * Voir les lignes rejetées : exemple des 20 premières,
    * et compter les raisons de rejet
-   * @param String
+   * @param parquetUrl chemin S3A du dossier parquet contenant les lignes rejetées
    */
   def displayRejectedLines(parquetUrl: String): Unit = {
     // voir les lignes rejetées
