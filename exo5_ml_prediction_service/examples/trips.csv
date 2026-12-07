@@ -1,0 +1,4 @@
+tpep_pickup_datetime,VendorID,RatecodeID,passenger_count,trip_distance,PULocationID,DOLocationID,payment_type
+2026-08-14 08:30:00,2,1,1,1.8,161,236,1
+2026-08-15 18:00:00,2,2,2,17.5,132,230,1
+2026-08-16 23:15:00,1,,,3.2,79,107,2

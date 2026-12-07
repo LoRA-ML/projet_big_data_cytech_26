@@ -4,12 +4,22 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "cryptography>=51.0.1",
+    "joblib>=1.6.0",
     "modules>=1.0.0",
     "pandas>=3.1.2",
     "pandas-stubs~=3.1.2",
     "plotly>=7.2.0",
+    "pyarrow>=26.0.1",
     "pymysql>=1.2.4",
     "python-dotenv>=1.2.4",
+    "scikit-learn>=1.9.1",
     "sqlalchemy>=2.1.10",
     "streamlit>=1.68.0",
+]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.5.0",
+    "pyment>=0.3.3",
+    "pytest>=9.2.0",
 ]
