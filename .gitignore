@@ -10,3 +10,5 @@
 
 # gros fichiers (éviter de les stocker sur le repo)
 data/*
+
+.venv/

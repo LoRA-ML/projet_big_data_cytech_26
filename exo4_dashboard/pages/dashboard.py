@@ -1,6 +1,6 @@
 import streamlit as st
 from modules.db_connection import get_connection, close_connection
-from modules.sql_queries import fetch_data, fetch_filter_options, fetch_kpis
+from modules.sql_queries import fetch_available_months, fetch_data, fetch_filter_options, fetch_kpis
 
 def main():
     st.title("Dashboard")
@@ -13,7 +13,8 @@ def main():
 
     # Sidebar filters
     st.sidebar.header("Filters")
-    selected_period = st.sidebar.selectbox("Select Period", options=["All", "Last Month", "Last 3 Months", "Last Year"])
+    # Périodes construites à partir des mois réellement chargés dans le Data Warehouse
+    selected_period = st.sidebar.selectbox("Select Period", options=["All"] + fetch_available_months())
     
     options = fetch_filter_options()
     selected_area = st.sidebar.selectbox("Select Area", options=options["areas"])

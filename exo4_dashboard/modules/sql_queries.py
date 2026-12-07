@@ -1,32 +1,24 @@
 """
-This module contains functions to fetch data from the database for the NYC TLC dashboard. 
+This module contains functions to fetch data from the database for the NYC TLC dashboard.
 The data is fetched using SQLAlchemy and cached for performance.
 """
-from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 from modules.db_connection import get_connection
 
 
-def _period_to_dates(period: str) -> tuple[date, date]:
-    # Default to the full dataset range when "All" is chosen, or recent windows otherwise
-    end_date = date(2026, 12, 31)
-    if period == "Last Month":
-        start_date = end_date - timedelta(days=30)
-    elif period in ("Last Quarter", "Last 3 Months"):
-        start_date = end_date - timedelta(days=90)
-    elif period == "Last Year":
-        start_date = end_date - timedelta(days=365)
-    else:  # "All"
-        start_date = date(2000, 1, 1)
-    return start_date, end_date
-
-
 def _build_filters(period: str, area: str, payment_type: str) -> tuple[str, dict]:
-    start_date, end_date = _period_to_dates(period)
-    clauses = ["d.full_date BETWEEN :start_date AND :end_date"]
-    params: dict = {"start_date": start_date, "end_date": end_date}
+    clauses: list[str] = []
+    params: dict = {}
+
+    # Période : un mois "YYYY-MM" présent dans fact_trip, ou "All" (aucun filtre de date).
+    # Filtre direct sur f.pickup_date_key (format YYYYMMDD, indexé) : plus rapide que via dim_date.
+    if period and period != "All":
+        year, month = (int(x) for x in period.split("-"))
+        clauses.append("f.pickup_date_key BETWEEN :start_key AND :end_key")
+        params["start_key"] = year * 10000 + month * 100 + 1
+        params["end_key"] = year * 10000 + month * 100 + 31
 
     if area and area != "All":
         clauses.append("COALESCE(loc.zone_name, loc.borough, CAST(f.pickup_location_id AS CHAR)) = :area")
@@ -36,7 +28,8 @@ def _build_filters(period: str, area: str, payment_type: str) -> tuple[str, dict
         clauses.append("pt.payment_type_name = :payment_type")
         params["payment_type"] = payment_type
 
-    return " AND ".join(clauses), params
+    # "1=1" évite un WHERE vide quand aucun filtre n'est actif
+    return (" AND ".join(clauses) if clauses else "1=1"), params
 
 
 def _base_joins() -> str:
@@ -47,6 +40,28 @@ def _base_joins() -> str:
         JOIN dim_payment_type pt ON f.payment_type_key = pt.payment_type_key
     """
 
+@st.cache_data(ttl=300)
+def fetch_available_months() -> list[str]:
+    """Returns the months present in fact_trip, formatted 'YYYY-MM'."""
+    conn = get_connection()
+    if conn is None:
+        return []
+
+    try:
+        # pickup_date_key = YYYYMMDD -> division entière par 100 = YYYYMM
+        months_df = pd.read_sql(
+            text("""
+                 SELECT DISTINCT f.pickup_date_key DIV 100 AS ym
+                 FROM fact_trip f
+                 ORDER BY ym ASC
+                 """),
+            conn,
+        )
+        return [f"{int(ym) // 100:04d}-{int(ym) % 100:02d}" for ym in months_df["ym"]]
+    except Exception:
+        return []
+    finally:
+        conn.close()
 
 @st.cache_data(ttl=300)
 def fetch_filter_options() -> dict[str, list[str]]:
