@@ -1,3 +1,6 @@
+"""
+This module provides functions to establish and manage a connection to a MySQL database using SQLAlchemy. 
+"""
 import os
 from pathlib import Path
 from urllib.parse import quote_plus

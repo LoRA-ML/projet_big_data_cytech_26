@@ -1,3 +1,7 @@
+"""
+This module contains functions to fetch data from the database for the NYC TLC dashboard. 
+The data is fetched using SQLAlchemy and cached for performance.
+"""
 from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
