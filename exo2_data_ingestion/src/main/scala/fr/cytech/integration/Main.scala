@@ -143,7 +143,7 @@ object Main extends App {
   }
 
   /**
-   * Voir les lignes rejectées : exemple des 20 premières,
+   * Voir les lignes rejetées : exemple des 20 premières,
    * et compter les raisons de rejet
    * @param String
    */
