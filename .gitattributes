@@ -1,0 +1,4 @@
+# Fins de ligne du CSV TLC : toujours LF dans les working copies,
+# quel que soit l'OS ou le core.autocrlf
+# (Apres ajout de ce fichier, faire une fois : git add --renormalize data/raw/taxi_zone_lookup.csv)
+data/raw/taxi_zone_lookup.csv text eol=lf

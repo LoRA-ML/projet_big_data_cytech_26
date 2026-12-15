@@ -28,8 +28,8 @@ object Main extends App {
   private val fileYear = 2026
   private val fileMonth = 8
 
-  // récupérer le fichier parquet depuis le bucket RustFS via S3A
-  private val rawDf = spark.read.parquet(f"s3a://spark-projet/nyc_raw/yellow_tripdata_$fileYear%04d-$fileMonth%02d.parquet")
+  // récupérer les données parquet depuis le bucket RustFS via S3A
+  private val rawDf = spark.read.parquet(f"s3a://spark-projet/nyc_raw/year=$fileYear/month=$fileMonth")
   println("======== Dataframe original ===========")
   readDfStats(rawDf)
 

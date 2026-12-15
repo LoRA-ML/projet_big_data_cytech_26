@@ -67,14 +67,22 @@ if [[ "$CSV_PATH" == *"'"* ]]; then
     die "le chemin du CSV contient une apostrophe, ce qui casserait la requête SQL : $CSV_PATH"
 fi
 
-# Avertissements non bloquants
+# ---------- Normalisation des fins de ligne du CSV ---------------------
+# Le CSV peut être en CRLF (checkout Windows) ou LF (Linux) selon l'OS et le
+# core.autocrlf de chacun. On charge toujours une COPIE normalisée en LF :
+# load_dim_location.sql utilise LINES TERMINATED BY '\n' (fixe).
+ORIG_CSV_PATH="$CSV_PATH"
+TMP_CSV="$(mktemp "${TMPDIR:-/tmp}/taxi_zone_lookup_XXXXXX.csv")"
 if grep -q $'\r' "$CSV_PATH"; then
-    echo "AVERTISSEMENT : le CSV utilise des fins de ligne CLRF." >&2
-    echo "                Utilisez LINES TERMINATED BY '\r\n' dans $SQL_LOAD" >&2
+    echo "INFO : fins de ligne CRLF détectées -> copie normalisée en LF ($TMP_CSV)."
+    tr -d '\r' < "$CSV_PATH" > "$TMP_CSV"
+else
+    cp "$CSV_PATH" "$TMP_CSV"
 fi
+CSV_PATH="$TMP_CSV" # copie normalisée passée au LOAD DATA
 
 echo "Racine du projet : $ROOT_DIR"
-echo "CSV              : $CSV_PATH"
+echo "CSV              : $ORIG_CSV_PATH (chargement de la copie LF : $TMP_CSV)"
 echo "Base cible       : $DB_DATABASE sur $DB_HOST:$DB_PORT (utilisateur $DB_USER)"
 
 # creation.sql exécute DROP DATABASE
@@ -87,7 +95,7 @@ fi
 
 # ---------- Identifiants dans un fichier temporaire (hors ligne de commande)
 CNF_FILE="$(mktemp)"
-trap 'rm -f "$CNF_FILE"' EXIT
+trap 'rm -f "$CNF_FILE" "$TMP_CSV"' EXIT
 chmod 600 "$CNF_FILE"
 
 pw="${DB_PASSWORD//\\/\\\\}"
@@ -114,6 +122,14 @@ run_mysql < "$SQL_CREATE"
 # On remplace $CSV_PATH / ${CSV_PATH} par le chemin absolu dans le script SQL,
 # puis on envoie le résultat à mysql (LOAD DATA n'accepte pas de variable).
 echo "[2/3] Exécution de $(basename "$SQL_LOAD") (CSV : $CSV_PATH)..."
+
+# Sous Git Bash/MSYS2 (Windows), convertir le chemin pour mysql.exe :
+# cygpath -m produit des slashs avant (C:/...), compatibles avec la chaîne SQL
+# MySQL (des backslashes seraient interprétés comme des caractères d'échappement).
+# Sous WSL/Linux, uname vaut Linux : aucun changement.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) CSV_PATH="$(cygpath -m "$CSV_PATH")" ;;
+esac
 ESCAPED_PATH="$(printf '%s' "$CSV_PATH" | sed -e 's/[\\&|]/\\&/g')"
 
 sed -e "s|\${CSV_PATH}|$ESCAPED_PATH|g" \

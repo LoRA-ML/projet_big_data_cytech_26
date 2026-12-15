@@ -11,9 +11,12 @@ import java.time.Duration
  * Télécharge les données parquet des trajets de taxi jaune de NYC,
  * depuis le serveur de la NYC TLC et les stocke
  * EN LOCAL à `data/raw/yellow_tripdata_2026-08.parquet`, avant de les envoyer
- * (depuis le local) vers le Data Lake RustFS (bucket `spark-projet`, dossier `nyc_raw/`).
+ * (depuis le local) vers le Data Lake RustFS (bucket `spark-projet`,
+ * sous-dossier du mois `nyc_raw/year=.../month=.../`).
  *
- * Attention : n'éxecuter que un seul des deux programmes parmis `MainLocal` et `MainRemote`
+ * L'écriture Spark est en mode overwrite sur la partition du mois uniquement :
+ * `MainLocal` et `MainRemote` ne peuvent jamais laisser les deux formes des
+ * données dans la même partition (pas de doublon possible côté exo2).
  */
 object MainLocal extends App {
   // Session Spark configurée avec avec accès à RustFS
@@ -33,12 +36,15 @@ object MainLocal extends App {
 
   spark.sparkContext.setLogLevel("WARN")
 
+  private val fileYear = 2026
+  private val fileMonth = 8
+
   // Télécharger le parquet depuis le site de la TLC vers le dossier local data/raw.
   // Le fichier est copié octet par octet (fichier d'origine intact).
-  private val fileName = "yellow_tripdata_2026-08.parquet"
+  private val fileName = f"yellow_tripdata_$fileYear%04d-$fileMonth%02d.parquet"
   private val sourceUrl = s"https://d37ci6vzurychx.cloudfront.net/trip-data/$fileName"
   private val localPath = s"../data/raw/$fileName"
-  private val rustfsLocation= "s3a://spark-projet/nyc_raw/"
+  private val rustfsLocation= s"s3a://spark-projet/nyc_raw/year=$fileYear/month=$fileMonth/"
   private val localFile = Paths.get(localPath)
 
   // Récupérer le parquet depuis le serveur de la TLC que si on ne l'a pas déjà en local
@@ -81,7 +87,7 @@ object MainLocal extends App {
 
   // Télécharger le parquet vers RustFS
   df.write.mode("overwrite").parquet(rustfsLocation)
-  println(s"Données parquet transférées vers RustFS : {$rustfsLocation}")
+  println(s"Données parquet transférées vers RustFS : $rustfsLocation")
 
   spark.stop()
 }
