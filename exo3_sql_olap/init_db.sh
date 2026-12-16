@@ -6,9 +6,9 @@
 # Configuration DB dans .env
 # Par défaut :
 # DB_HOST=localhost
-# DB_USER=root
-# DB_PASSWORD= (défaut vide)
-# DB_PORT=3306
+# DB_ROOT_USER=root
+# DB_ROOT_PASSWORD=rootpassword
+# DB_PORT=3307
 # DB_DATABASE=nyc_taxi_dw
 
 set -euo pipefail
@@ -40,9 +40,9 @@ if [[ -f "$ROOT_DIR/.env" ]]; then
 fi
 
 DB_HOST="${DB_HOST:-localhost}"
-DB_PORT="${DB_PORT:-3306}"
-DB_USER="${DB_USER:-root}"
-DB_PASSWORD="${DB_PASSWORD:-}"
+DB_PORT="${DB_PORT:-3307}"
+DB_USER="${DB_ROOT_USER:-root}"
+DB_PASSWORD="${DB_ROOT_PASSWORD:-}"
 DB_DATABASE="${DB_DATABASE:-nyc_taxi_dw}"
 
 # ---------- Vérifications préalables ----------------------------------
@@ -107,6 +107,10 @@ pw="${pw//\"/\\\"}"
     echo "user=$DB_USER"
     echo "password=\"$pw\""
     echo "local-infile=1"
+    # Force TCP : avec host=localhost, le client mysql emprunte le socket Unix
+    # (/run/mysqld/mysqld.sock) et se connecte à une éventuelle MySQL locale
+    # au lieu du conteneur Docker, qui n'est joignable qu'en TCP (127.0.0.1:3307).
+    echo "protocol=TCP"
 } > "$CNF_FILE"
 
 run_mysql() {

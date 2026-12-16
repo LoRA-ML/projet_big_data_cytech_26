@@ -11,8 +11,8 @@ services:
         - RUSTFS_ADDRESS=0.0.0.0:9000
         - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
         - RUSTFS_CONSOLE_ENABLE=true
-        - RUSTFS_ACCESS_KEY=rustfsadmin
-        - RUSTFS_SECRET_KEY=rustfsadmin
+        - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY}
+        - RUSTFS_SECRET_KEY=${RUSTFS_SECRET_KEY}
         - RUSTFS_VOLUMES=/data
     volumes:
         - rustfs-data:/data
@@ -79,10 +79,10 @@ services:
     ports:
       - "3307:3306"
     environment:
-      - MYSQL_ROOT_PASSWORD=rootpassword
-      - MYSQL_DATABASE=nyc_taxi_dw
-      - MYSQL_USER=spark
-      - MYSQL_PASSWORD=sparkpassword
+      - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD} # compose lit automatiquement le .env
+      - MYSQL_DATABASE=${DB_DATABASE}
+      - MYSQL_USER=${DB_SPARK_USER}
+      - MYSQL_PASSWORD=${DB_SPARK_PASSWORD}
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:

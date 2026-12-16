@@ -22,9 +22,9 @@ def _build_db_url() -> str:
         return db_url
 
     host = os.getenv("DB_HOST", "localhost")
-    port = os.getenv("DB_PORT", "3306")
-    user = os.getenv("DB_USER", "root")
-    password = quote_plus(os.getenv("DB_PASSWORD", ""))
+    port = os.getenv("DB_PORT", "3307")
+    user = os.getenv("DB_ROOT_USER", "root")
+    password = quote_plus(os.getenv("DB_ROOT_PASSWORD", ""))
     database = os.getenv("DB_DATABASE", "nyc_taxi_dw")
     return f"mysql+pymysql://{user}:{password}@{host}:{port}/{database}"
 

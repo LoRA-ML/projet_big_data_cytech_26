@@ -20,10 +20,10 @@ object ParquetToDB {
     .ignoreIfMissing()
     .load()
   private val dbHost = dotenv.get("DB_HOST", "localhost")
-  private val dbPort = dotenv.get("DB_PORT", "3306")
+  private val dbPort = dotenv.get("DB_PORT", "3307")
   private val dbDatabase = dotenv.get("DB_DATABASE", "nyc_taxi_dw")
-  private val dbUser = dotenv.get("DB_USER", "root")
-  private val dbPassword = dotenv.get("DB_PASSWORD", "")
+  private val dbUser = dotenv.get("DB_ROOT_USER", "root")
+  private val dbPassword = dotenv.get("DB_ROOT_PASSWORD", "rootpassword")
 
   // Paramètres MySQL
   private val jdbcUrl =
