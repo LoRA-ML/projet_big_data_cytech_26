@@ -1,6 +1,9 @@
 package fr.cytech.integration
 
 import org.apache.spark.sql.{SparkSession,DataFrame}
+import org.apache.hadoop.conf.Configuration
+import org.apache.hadoop.fs.Path
+import io.github.cdimascio.dotenv.Dotenv
 
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
@@ -11,22 +14,35 @@ import java.time.Duration
  * Télécharge les données parquet des trajets de taxi jaune de NYC,
  * depuis le serveur de la NYC TLC et les stocke
  * EN LOCAL à `data/raw/yellow_tripdata_2026-08.parquet`, avant de les envoyer
- * (depuis le local) vers le Data Lake RustFS (bucket `spark-projet`,
- * sous-dossier du mois `nyc_raw/year=.../month=.../`).
+ * (depuis le local) vers le Data Lake RustFS (bucket défini par S3_BUCKET dans le .env,
+ * `spark-projet` par défaut, sous-dossier du mois `nyc_raw/year=.../month=.../`).
+ * Le bucket est créé automatiquement s'il n'existe pas encore.
  *
  * L'écriture Spark est en mode overwrite sur la partition du mois uniquement :
  * `MainLocal` et `MainRemote` ne peuvent jamais laisser les deux formes des
  * données dans la même partition (pas de doublon possible côté exo2).
  */
 object MainLocal extends App {
+  // Accès RustFS identiques à docker-compose.yml : lus dans le .env à la racine du projet
+  // (répertoire "../" car le programme s'exécute depuis exo1_data_retrieval/)
+  private val dotenv = Dotenv.configure()
+    .directory("../")
+    .filename(".env")
+    .ignoreIfMissing()
+    .load()
+  private val s3AccessKey = dotenv.get("S3_ACCESS_KEY", "rustfsadmin")
+  private val s3SecretKey = dotenv.get("S3_SECRET_KEY", "rustfsadmin")
+  private val s3Endpoint = dotenv.get("S3_ENDPOINT_URL", "http://localhost:9000").stripSuffix("/") + "/"
+  private val bucket = dotenv.get("S3_BUCKET", "spark-projet")
+
   // Session Spark configurée avec avec accès à RustFS
   private val spark = SparkSession.builder()
     .appName("Exercice1-Local")
     .master("local[*]")
     .config("spark.sql.session.timeZone", "UTC")
-    .config("fs.s3a.access.key", "rustfsadmin")
-    .config("fs.s3a.secret.key", "rustfsadmin")
-    .config("fs.s3a.endpoint", "http://localhost:9000/")
+    .config("fs.s3a.access.key", s3AccessKey)
+    .config("fs.s3a.secret.key", s3SecretKey)
+    .config("fs.s3a.endpoint", s3Endpoint)
     .config("fs.s3a.path.style.access", "true")
     .config("fs.s3a.connection.ssl.enable", "false")
     .config("fs.s3a.attempts.maximum", "1")
@@ -36,6 +52,17 @@ object MainLocal extends App {
 
   spark.sparkContext.setLogLevel("WARN")
 
+  // Création du bucket s'il n'existe pas déjà (sinon NoSuchBucket error)
+  // pour pas avoir à le faire à la main sur RustFS
+  private val hadoopConf = new Configuration(spark.sparkContext.hadoopConfiguration)
+  spark.conf.getAll.foreach { case (k, v) => if (k.startsWith("fs.s3a.")) hadoopConf.set(k, v) }
+  private val bucketPath = new Path(s"s3a://$bucket/")
+  private val s3fs = bucketPath.getFileSystem(hadoopConf)
+  if (!s3fs.exists(bucketPath)) {
+    s3fs.mkdirs(bucketPath)
+    println(s"Bucket créé dans RustFS : s3a://$bucket/")
+  }
+
   private val fileYear = 2026
   private val fileMonth = 8
 
@@ -44,7 +71,7 @@ object MainLocal extends App {
   private val fileName = f"yellow_tripdata_$fileYear%04d-$fileMonth%02d.parquet"
   private val sourceUrl = s"https://d37ci6vzurychx.cloudfront.net/trip-data/$fileName"
   private val localPath = s"../data/raw/$fileName"
-  private val rustfsLocation= s"s3a://spark-projet/nyc_raw/year=$fileYear/month=$fileMonth/"
+  private val rustfsLocation= s"s3a://$bucket/nyc_raw/year=$fileYear/month=$fileMonth/"
   private val localFile = Paths.get(localPath)
 
   // Récupérer le parquet depuis le serveur de la TLC que si on ne l'a pas déjà en local

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # Création du schéma MySQL en appelant creation.sql et insertion.sql
-# Chargement de dim_location depuis data/taxi_zone_lookup.csv
+# Chargement de dim_location depuis data/external/taxi_zone_lookup.csv
 # Usage : ./init_db.sh
 # Configuration DB dans .env
 # Par défaut :
@@ -23,7 +23,7 @@ SQL_LOAD="$SCRIPT_DIR/load_dim_location.sql"   # contient la requête LOAD DATA 
 SQL_INSERT="$SCRIPT_DIR/insertion.sql"
 
 # Chemin absolu du CSV (utilisé dans la requête LOAD DATA)
-CSV_PATH="$ROOT_DIR/data/taxi_zone_lookup.csv"
+CSV_PATH="$ROOT_DIR/data/external/taxi_zone_lookup.csv"
 
 # ---------- Options ---------------------------------------------------
 ASSUME_YES=0

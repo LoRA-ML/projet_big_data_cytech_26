@@ -10,7 +10,7 @@ from taxi_fare.features import build_features
 from taxi_fare.predict import load_model, predict
 from taxi_fare.validation import InputValidationError
 
-ZONE_LOOKUP_PATH = config.PROJECT_ROOT / "data" / "taxi_zone_lookup.csv"
+ZONE_LOOKUP_PATH = config.PROJECT_ROOT / "data" / "external" / "taxi_zone_lookup.csv"
 
 # Libellés issus du dictionnaire de données TLC
 VENDORS = {

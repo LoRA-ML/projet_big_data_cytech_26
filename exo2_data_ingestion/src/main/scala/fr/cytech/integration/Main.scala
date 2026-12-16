@@ -3,17 +3,30 @@ package fr.cytech.integration
 import org.apache.spark.sql.{SparkSession,DataFrame}
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.Column
+import io.github.cdimascio.dotenv.Dotenv
 
 
 object Main extends App {
+  // Accès RustFS identiques à docker-compose.yml : lus dans le .env à la racine du projet
+  // (répertoire "../" car le programme s'exécute depuis exo2_data_ingestion/)
+  private val dotenv = Dotenv.configure()
+    .directory("../")
+    .filename(".env")
+    .ignoreIfMissing()
+    .load()
+  private val s3AccessKey = dotenv.get("S3_ACCESS_KEY", "rustfsadmin")
+  private val s3SecretKey = dotenv.get("S3_SECRET_KEY", "rustfsadmin")
+  private val s3Endpoint = dotenv.get("S3_ENDPOINT_URL", "http://localhost:9000").stripSuffix("/") + "/"
+  private val bucket = dotenv.get("S3_BUCKET", "spark-projet")
+
   // Session Spark configurée avec avec accès à RustFS
   private val spark = SparkSession.builder()
     .appName("Exercice2")
     .master("local[*]")
     .config("spark.sql.session.timeZone", "UTC")
-    .config("fs.s3a.access.key", "rustfsadmin")
-    .config("fs.s3a.secret.key", "rustfsadmin")
-    .config("fs.s3a.endpoint", "http://localhost:9000/")
+    .config("fs.s3a.access.key", s3AccessKey)
+    .config("fs.s3a.secret.key", s3SecretKey)
+    .config("fs.s3a.endpoint", s3Endpoint)
     .config("fs.s3a.path.style.access", "true")
     .config("fs.s3a.connection.ssl.enable", "false")
     .config("fs.s3a.attempts.maximum", "1")
@@ -29,14 +42,14 @@ object Main extends App {
   private val fileMonth = 8
 
   // récupérer les données parquet depuis le bucket RustFS via S3A
-  private val rawDf = spark.read.parquet(f"s3a://spark-projet/nyc_raw/year=$fileYear/month=$fileMonth")
+  private val rawDf = spark.read.parquet(f"s3a://$bucket/nyc_raw/year=$fileYear/month=$fileMonth")
   println("======== Dataframe original ===========")
   readDfStats(rawDf)
 
   // Correction : un dossier par mois (format year=.../month=...) pour conserver l'historique.
   // Lire ensuite nyc_clean/ entier ajoute automatiquement les colonnes year et month.
-  private val cleanedUrl = s"s3a://spark-projet/nyc_clean/year=$fileYear/month=$fileMonth/"
-  private val rejectedUrl = s"s3a://spark-projet/nyc_rejected/year=$fileYear/month=$fileMonth/"
+  private val cleanedUrl = s"s3a://$bucket/nyc_clean/year=$fileYear/month=$fileMonth/"
+  private val rejectedUrl = s"s3a://$bucket/nyc_rejected/year=$fileYear/month=$fileMonth/"
 
 
   val cleanDf = cleanData(rawDf, rejectedUrl, cleanedUrl,fileYear, fileMonth)
