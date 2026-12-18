@@ -14,15 +14,24 @@ object Main extends App {
     .filename(".env")
     .ignoreIfMissing()
     .load()
-  private val s3AccessKey = dotenv.get("S3_ACCESS_KEY", "rustfsadmin")
-  private val s3SecretKey = dotenv.get("S3_SECRET_KEY", "rustfsadmin")
-  private val s3Endpoint = dotenv.get("S3_ENDPOINT_URL", "http://localhost:9000").stripSuffix("/") + "/"
-  private val bucket = dotenv.get("S3_BUCKET", "spark-projet")
+  // Les variables d'environnement priment sur le .env : dans le conteneur Airflow
+  // (réseau docker), S3_ENDPOINT_URL=http://rustfs:9000 et non localhost.
+  private def cfg(key: String, default: String): String =
+    sys.env.getOrElse(key, dotenv.get(key, default))
+  private val s3AccessKey = cfg("S3_ACCESS_KEY", "rustfsadmin")
+  private val s3SecretKey = cfg("S3_SECRET_KEY", "rustfsadmin")
+  private val s3Endpoint = cfg("S3_ENDPOINT_URL", "http://localhost:9000").stripSuffix("/") + "/"
+  private val bucket = cfg("S3_BUCKET", "spark-projet")
+
+  // Master : spark-submit (-Dspark.master / SPARK_MASTER) prime, sinon local[*] (sbt run local)
+  private val master = Option(System.getProperty("spark.master"))
+    .orElse(sys.env.get("SPARK_MASTER"))
+    .getOrElse("local[*]")
 
   // Session Spark configurée avec avec accès à RustFS
   private val spark = SparkSession.builder()
     .appName("Exercice2")
-    .master("local[*]")
+    .master(master)
     .config("spark.sql.session.timeZone", "UTC")
     .config("fs.s3a.access.key", s3AccessKey)
     .config("fs.s3a.secret.key", s3SecretKey)
@@ -38,8 +47,10 @@ object Main extends App {
 
   // Mois traité : sert à construire les chemins et à contrôler la période des courses.
   // (Noms fileYear/fileMonth pour ne pas masquer les fonctions Spark year() et month())
-  private val fileYear = 2026
-  private val fileMonth = 8
+  // Année/mois : arguments du programme (runMain ... 2026 8), sinon variables d'env
+  // FILE_YEAR/FILE_MONTH (ex. DAG Airflow), sinon défaut.
+  private val fileYear = args.headOption.map(_.toInt).getOrElse(cfg("FILE_YEAR", "2026").toInt)
+  private val fileMonth = args.lift(1).map(_.toInt).getOrElse(cfg("FILE_MONTH", "8").toInt)
 
   // récupérer les données parquet depuis le bucket RustFS via S3A
   private val rawDf = spark.read.parquet(f"s3a://$bucket/nyc_raw/year=$fileYear/month=$fileMonth")
@@ -51,13 +62,17 @@ object Main extends App {
   private val cleanedUrl = s"s3a://$bucket/nyc_clean/year=$fileYear/month=$fileMonth/"
   private val rejectedUrl = s"s3a://$bucket/nyc_rejected/year=$fileYear/month=$fileMonth/"
 
+  // Mirror local dans data/interim comme dans le template du projet
+  private val interimCleanUrl = s"../data/interim/nyc_clean/year=$fileYear/month=$fileMonth/"
+  private val interimRejectedUrl = s"../data/interim/nyc_rejected/year=$fileYear/month=$fileMonth/"
 
-  val cleanDf = cleanData(rawDf, rejectedUrl, cleanedUrl,fileYear, fileMonth)
+  val cleanDf = cleanData(rawDf, rejectedUrl, cleanedUrl, interimRejectedUrl, interimCleanUrl, fileYear, fileMonth)
   println("======== Dataframe nettoyé ===========")
   readDfStats(cleanDf)
 
   println("======== Rejets ===========")
   displayRejectedLines(rejectedUrl)
+
   // Branche 2 dans le même job : le DataFrame validé est transmis en mémoire
   println("======== Branche 2 : ingestion MySQL ===========")
   ParquetToDB.writeToWarehouse(spark, cleanDf, fileYear, fileMonth)
@@ -89,8 +104,14 @@ object Main extends App {
   /**
    * Prend un DataFrame en entrée et renvoie ce DataFrame mais
    * contenant les données nettoyées selon le contrat NYC TLC.
+   *
+   * Le résultat est écrit à la fois dans le Data Lake RustFS (cleanedUrl / rejectedUrl)
+   * et en local dans data/interim (interimCleanUrl / interimRejectedUrl) : données
+   * intermédiaires transformées, avant la forme finale canonique de data/processed.
    */
-  def cleanData(df: DataFrame, rejectedUrl: String, cleanedUrl: String, fileYear: Int, fileMonth: Int): DataFrame = {
+  def cleanData(df: DataFrame, rejectedUrl: String, cleanedUrl: String,
+                interimRejectedUrl: String, interimCleanUrl: String,
+                fileYear: Int, fileMonth: Int): DataFrame = {
 
     // Liste des règles de validation définies à partir du contrat NYC TLC.
     // Chaque élément est un tuple composé de :
@@ -171,6 +192,11 @@ object Main extends App {
     // La colonne "reject_reasons" permet de comprendre pourquoi chaque ligne
     // a été rejetée et facilite les contrôles ou corrections ultérieurs.
     rejected.write.mode("overwrite").parquet(rejectedUrl)
+
+    // Mirror local dans data/interim (données intermédiaires transformées, comme indiqué dans le sujet)
+    // (crée les dossiers parents si ils n'existent pas déjà)
+    valid.write.mode("overwrite").parquet(interimCleanUrl)
+    rejected.write.mode("overwrite").parquet(interimRejectedUrl)
 
     valid
   }

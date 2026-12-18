@@ -19,11 +19,15 @@ object ParquetToDB {
     .filename(".env")
     .ignoreIfMissing()
     .load()
-  private val dbHost = dotenv.get("DB_HOST", "localhost")
-  private val dbPort = dotenv.get("DB_PORT", "3307")
-  private val dbDatabase = dotenv.get("DB_DATABASE", "nyc_taxi_dw")
-  private val dbUser = dotenv.get("DB_ROOT_USER", "root")
-  private val dbPassword = dotenv.get("DB_ROOT_PASSWORD", "rootpassword")
+  // Les variables d'environnement priment sur le .env : dans le conteneur Airflow
+  // (réseau docker), DB_HOST=mysql et DB_PORT=3306 (le .env contient localhost:3307).
+  private def cfg(key: String, default: String): String =
+    sys.env.getOrElse(key, dotenv.get(key, default))
+  private val dbHost = cfg("DB_HOST", "localhost")
+  private val dbPort = cfg("DB_PORT", "3307")
+  private val dbDatabase = cfg("DB_DATABASE", "nyc_taxi_dw")
+  private val dbUser = cfg("DB_ROOT_USER", "root")
+  private val dbPassword = cfg("DB_ROOT_PASSWORD", "rootpassword")
 
   // Paramètres MySQL
   private val jdbcUrl =

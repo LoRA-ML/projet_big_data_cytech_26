@@ -15,3 +15,15 @@ libraryDependencies += "org.apache.spark" %% "spark-sql" % "4.2.0"
 libraryDependencies += "org.apache.spark" %% "spark-hadoop-cloud" % "4.2.0"
 // Rajout pour récupérer les variables d'un .env (même version que exo2)
 libraryDependencies += "io.github.cdimascio" % "dotenv-java" % "3.2.0"
+
+// run/runMain forkés : l'app Spark s'exécute dans une JVM dédiée
+// Évite les erreurs liées à Hadoop lors de l'arrêt de l'app
+// (NoClassDefFoundError ShutdownHookManager$2) en run non forké
+// notamment lorsque SBT ferme ses classloaders avant l'exécution des hooks d'arrêt de Hadoop
+Compile / run / fork := true
+Compile / runMain / fork := true
+
+// Autorise une Heap mémoire de 4Go et accès aux classes internes de Java (nécessaire pour certaines
+// libs Hadoop/Spark avec Java 17+)
+Compile / run / javaOptions ++= Seq("-Xmx4g", "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED")
+Compile / runMain / javaOptions ++= Seq("-Xmx4g", "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED")

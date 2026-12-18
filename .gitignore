@@ -12,3 +12,5 @@
 data/*
 
 .venv/
+
+exo6_airflow/logs/*

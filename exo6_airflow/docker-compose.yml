@@ -1,0 +1,60 @@
+services:
+  airflow:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: airflow
+    hostname: airflow
+    # Faire tourner le container avec UID de l'utilisateur qui lance le projet (init_airflow/sh)
+    # pour que les fichiers écrits dans le repo monté (target/ des exos Scala, logs, data/)
+    # appartiennent à cet utilisateur (plus de problèmes de permissions root)
+    user: "${HOST_UID:-50000}:0" # GID=0 imposé par doc Airflow pour démarrer
+    command: standalone
+    ports:
+      - "8088:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: mysql+mysqldb://airflow_user:${AIRFLOW_DB_PASSWORD}@mysql:3306/airflow_db
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      # HOME fixe et inscriptible par tout UID (Dockerfile : chmod a+rwX /opt/airflow) :
+      # sbt y met son boot (~/.sbt), coursier son cache (~/.cache/coursier, monté depuis l'hôte)
+      HOME: /opt/airflow
+      # Endpoints vus depuis le réseau docker spark-net : le .env contient localhost,
+      # ces variables priment sur le .env dans les programmes lancés par les DAGs
+      # (config Scala : sys.env avant .env ; exo5 : load_dotenv sans override)
+      S3_ENDPOINT_URL: http://rustfs:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: ${DB_DATABASE}
+      DB_ROOT_USER: ${DB_ROOT_USER}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      DB_SPARK_USER: ${DB_SPARK_USER}
+      DB_SPARK_PASSWORD: ${DB_SPARK_PASSWORD}
+      SBT_OPTS: "-Xmx4g -Dsbt.color=false -Dsbt.supershell=false"
+      JAVA_OPTS: "-Xmx4g"
+    volumes:
+      - ./dags:/opt/airflow/dags
+      - ./logs:/opt/airflow/logs
+      # Code source monté tel quel : les DAGs exécutent
+      # `sbt runMain ...` (exo1/exo2), `init_db.sh` (exo3) et `python -m taxi_fare.train` (exo5)
+      # directement sur ces dossiers, /opt/airflow/project reconstitue la racine du repo
+      - ../.env:/opt/airflow/project/.env:ro
+      - ../data:/opt/airflow/project/data
+      - ../exo1_data_retrieval:/opt/airflow/project/exo1_data_retrieval
+      - ../exo2_data_ingestion:/opt/airflow/project/exo2_data_ingestion
+      - ../exo3_sql_olap:/opt/airflow/project/exo3_sql_olap
+      - ../exo5_ml_prediction_service:/opt/airflow/project/exo5_ml_prediction_service
+      # Cache coursier/sbt de l'hôte : évite de retélécharger Spark au premier run.
+      # COURSIER_CACHE est exporté par init_airflow.sh ; $HOME si lancement manuel.
+      # Dans le conteneur, HOME=/opt/airflow -> cache par défaut à /opt/airflow/.cache/coursier.
+      - ${COURSIER_CACHE:-${HOME}/.cache/coursier}:/opt/airflow/.cache/coursier
+    networks:
+      - spark-net
+    restart: unless-stopped
+networks:
+  spark-net:
+    external: true
+    name: spark-net

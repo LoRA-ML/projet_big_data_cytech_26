@@ -32,11 +32,18 @@ if [[ "${1:-}" == "-y" || "${1:-}" == "--yes" ]]; then
 fi
 
 # ---------- Configuration MySQL (.env optionnel) ----------------------
+# Charge le .env SANS écraser les variables d'environnement existantes :
+# dans le conteneur Airflow (réseau docker), DB_HOST=mysql et DB_PORT=3306
+# priment sur les valeurs localhost:3307 du .env.
 if [[ -f "$ROOT_DIR/.env" ]]; then
-    set -a
-    # shellcheck disable=SC1091
-    source "$ROOT_DIR/.env"
-    set +a
+    while IFS='=' read -r key value || [[ -n "$key" ]]; do
+        key="${key%$'\r'}"
+        value="${value%$'\r'}"
+        [[ -z "$key" || "$key" =~ ^[[:space:]]*# ]] && continue
+        if [[ -z "${!key:-}" ]]; then
+            export "$key=$value"
+        fi
+    done < "$ROOT_DIR/.env"
 fi
 
 DB_HOST="${DB_HOST:-localhost}"
@@ -48,7 +55,15 @@ DB_DATABASE="${DB_DATABASE:-nyc_taxi_dw}"
 # ---------- Vérifications préalables ----------------------------------
 die() { echo "ERREUR : $*" >&2; exit 1; }
 
-command -v mysql >/dev/null 2>&1 || die "le client 'mysql' est introuvable dans le PATH."
+# Binaire client : 'mariadb' si dispo (Debian 13+ : default-mysql-client fournit mariadb,
+# et /usr/bin/mysql n'est plus qu'un lien déprécié), sinon 'mysql' (client Oracle)
+if command -v mariadb >/dev/null 2>&1; then
+    MYSQL_BIN=mariadb
+elif command -v mysql >/dev/null 2>&1; then
+    MYSQL_BIN=mysql
+else
+    die "le client 'mysql'/'mariadb' est introuvable dans le PATH."
+fi
 [[ -f "$SQL_CREATE" ]] || die "script SQL introuvable : $SQL_CREATE"
 [[ -f "$SQL_LOAD"   ]] || die "script SQL introuvable : $SQL_LOAD"
 [[ -f "$SQL_INSERT"   ]] || die "script SQL introuvable : $SQL_INSERT"
@@ -113,8 +128,17 @@ pw="${pw//\"/\\\"}"
     echo "protocol=TCP"
 } > "$CNF_FILE"
 
+# Client MariaDB (Debian 13+ : default-mysql-client fournit en réalité mariadb) :
+# il active SSL AVEC vérification du certificat -> ERROR 2026 avec le certificat
+# auto-signé du serveur MySQL 8. On garde SSL (chiffré) mais on désactive la
+# vérification du certificat. Option inconnue du client Oracle MySQL : on ne
+# l'ajoute que si le client est bien MariaDB.
+if "$MYSQL_BIN" --version 2>/dev/null | grep -qi mariadb; then
+    echo "skip-ssl-verify-server-cert" >> "$CNF_FILE"
+fi
+
 run_mysql() {
-    mysql --defaults-extra-file="$CNF_FILE" --local-infile=1 "$@"
+    "$MYSQL_BIN" --defaults-extra-file="$CNF_FILE" --local-infile=1 "$@"
 }
 
 # ---------- 1. Création du schéma -------------------------------------
