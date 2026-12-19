@@ -39,7 +39,7 @@ object MainRemote extends App {
     sys.env.getOrElse(key, dotenv.get(key, default))
   private val s3AccessKey = cfg("S3_ACCESS_KEY", "rustfsadmin")
   private val s3SecretKey = cfg("S3_SECRET_KEY", "rustfsadmin")
-  private val s3Endpoint = cfg("S3_ENDPOINT_URL", "http://localhost:9000").stripSuffix("/") + "/"
+  private val s3Endpoint = normalizeEndpoint(cfg("S3_ENDPOINT_URL", "http://localhost:9000"))
   private val bucket = cfg("S3_BUCKET", "spark-projet")
 
   // Master : spark-submit (-Dspark.master / SPARK_MASTER) prime, sinon local[*] (sbt run local)
@@ -66,14 +66,13 @@ object MainRemote extends App {
 
   // Année/mois du fichier traité : arguments du programme (runMain ... 2026 8),
   // sinon variables d'env FILE_YEAR/FILE_MONTH (ex. DAG Airflow), sinon défaut.
-  private val fileYear = args.headOption.map(_.toInt).getOrElse(cfg("FILE_YEAR", "2026").toInt)
-  private val fileMonth = args.lift(1).map(_.toInt).getOrElse(cfg("FILE_MONTH", "8").toInt)
+  private val (fileYear, fileMonth) = parseYearMonth(args.toSeq, cfg("FILE_YEAR", "2026"), cfg("FILE_MONTH", "8"))
 
   // télécharger le parquet directement depuis le site de la TLC vers RustFS,
   // sans passer par data/raw. Le fichier est copié octet par octet (fichier d'origine intact).
-  private val fileName = f"yellow_tripdata_$fileYear%04d-$fileMonth%02d.parquet"
-  private val sourceUrl = s"https://d37ci6vzurychx.cloudfront.net/trip-data/$fileName"
-  private val rustfsLocation= s"s3a://$bucket/nyc_raw/year=$fileYear/month=$fileMonth/"
+  private val fileName = tlcFileName(fileYear, fileMonth)
+  private val sourceUrl = tlcSourceUrl(fileYear, fileMonth)
+  private val rustfsLocation = rustfsPartition(bucket, fileYear, fileMonth)
 
   // Configuration Hadoop qui reprend les options fs.s3a.* définies dans la session Spark
   private val hadoopConf = new Configuration(spark.sparkContext.hadoopConfiguration)
@@ -138,4 +137,27 @@ object MainRemote extends App {
   println(s"Fichier téléchargé directement dans RustFS : $targetPath (${fs.getFileStatus(targetPath).getLen} octets)")
 
   spark.stop()
+
+  // ---------------------------------------------------------------------------
+  // Nommage des fichiers et chemins (publics pour les tests unitaires).
+  // Ce sont des def et non des val : dans un `App`, les val du corps ne sont
+  // initialisées qu'à l'exécution de main(), elles seraient null dans un test.
+  // ---------------------------------------------------------------------------
+
+  /** Année/mois : arguments du programme, sinon valeurs par défaut (env / .env). */
+  def parseYearMonth(args: Seq[String], defaultYear: => String, defaultMonth: => String): (Int, Int) =
+    (args.headOption.getOrElse(defaultYear).toInt, args.lift(1).getOrElse(defaultMonth).toInt)
+
+  /** Nom du fichier publié par la TLC, ex. yellow_tripdata_2026-08.parquet (mois sur 2 chiffres). */
+  def tlcFileName(year: Int, month: Int): String = f"yellow_tripdata_$year%04d-$month%02d.parquet"
+
+  /** URL de téléchargement du fichier du mois sur le serveur de la TLC. */
+  def tlcSourceUrl(year: Int, month: Int): String =
+    s"https://d37ci6vzurychx.cloudfront.net/trip-data/${tlcFileName(year, month)}"
+  /** Partition du mois dans le Data Lake : s3a://<bucket>/nyc_raw/year=<aaaa>/month=<m>/ */
+  def rustfsPartition(bucket: String, year: Int, month: Int): String =
+    s"s3a://$bucket/nyc_raw/year=$year/month=$month/"
+
+  /** Endpoint S3 avec exactement un '/' final. */
+  def normalizeEndpoint(endpoint: String): String = endpoint.stripSuffix("/") + "/"
 }

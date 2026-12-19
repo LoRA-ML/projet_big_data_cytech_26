@@ -27,3 +27,34 @@ Compile / runMain / fork := true
 // libs Hadoop/Spark avec Java 17+)
 Compile / run / javaOptions ++= Seq("-Xmx4g", "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED")
 Compile / runMain / javaOptions ++= Seq("-Xmx4g", "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED")
+
+// ---------------------------------------------------------------------------
+// Tests unitaires (sbt test)
+// ---------------------------------------------------------------------------
+
+// Source: https://mvnrepository.com/artifact/org.scalatest/scalatest
+libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test
+
+// Les tests Spark tournent dans une JVM dédiée (mêmes raisons que pour run/runMain)
+Test / fork := true
+Test / parallelExecution := false
+
+// Ouvertures de modules nécessaires à Spark 4 sous Java 17+, fuseau horaire fixé
+// pour que les dates des jeux de test ne dépendent pas de la machine.
+Test / javaOptions ++= Seq(
+  "-Xmx2g",
+  "-Duser.timezone=UTC",
+  "--add-opens=java.base/java.lang=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
+  "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+  "--add-opens=java.base/java.io=ALL-UNNAMED",
+  "--add-opens=java.base/java.net=ALL-UNNAMED",
+  "--add-opens=java.base/java.nio=ALL-UNNAMED",
+  "--add-opens=java.base/java.util=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+  "--add-opens=java.base/sun.nio.cs=ALL-UNNAMED",
+  "--add-opens=java.base/sun.security.action=ALL-UNNAMED",
+  "--add-opens=java.base/sun.util.calendar=ALL-UNNAMED"
+)
