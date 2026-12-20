@@ -211,10 +211,7 @@ uv run streamlit run app.py           # pour utiliser l'interface d'inférence
 # Fermer au préalable le précédent conteneur de la racine si ouvert : docker compose down
 cd .. && ./exo6_airflow/init_airflow.sh # fait automatiquement docker compose de l'exercice 6 + build image Airflow + lance Airflow
 ```
-![Screenshot from 2026-12-19 23-05-44.png](../../Pictures/Screenshots/Screenshot%20from%202026-12-19%2023-05-44.png)
-![Screenshot from 2026-12-19 23-02-44.png](../../Pictures/Screenshots/Screenshot%20from%202026-12-19%2023-02-44.png)
-![Screenshot from 2026-12-19 23-01-59.png](../../Pictures/Screenshots/Screenshot%20from%202026-12-19%2023-01-59.png)
-![Screenshot from 2026-12-19 23-00-36.png](../../Pictures/Screenshots/Screenshot%20from%202026-12-19%2023-00-36.png)
+
 ## Modalités de rendu
 
 1. Pull Request vers la branch `main`
